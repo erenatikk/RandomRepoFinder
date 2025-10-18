@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <style>
+      body {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        min-height: 100vh;
+        padding: 40px 20px;
+      }
+      .container {
+        margin: 0 auto;
+        max-width: 800px;
+      }
+
+      h2,
+      h4 {
+        color: white;
+        text-align: center;
+        margin-bottom: 20px;
+      }
+      .search {
+        padding: 40px 20px;
+        justify-content: center;
+        align-items: center;
+      }
+      .select-container {
+        display: flex;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 5px;
+        padding: 20px 10px;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 30px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+      select {
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 5px;
+        padding: 10px 15px;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        font-size: 16px;
+        background: white;
+        cursor: pointer;
+      }
+      .repo-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        background-color: white;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+        border-radius: 12px;
+        padding: 30px;
+        margin-bottom: 20px;
+        min-height: 200px;
+      }
+      .repo-card h4 {
+        color: #333;
+      }
+      .repo-card p {
+        color: #666;
+        margin: 10px 0;
+      }
+      .repo-card a {
+        color: #667eea;
+        text-decoration: none;
+        font-weight: bold;
+      }
+      .repo-card a:hover {
+        text-decoration: underline;
+      }
+      .owner-info {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 15px 0;
+      }
+      .stats {
+        display: flex;
+        gap: 20px;
+        margin-top: 15px;
+      }
+      button {
+        display: block;
+        margin: 0 auto;
+        padding: 12px 30px;
+        background: white;
+        color: #667eea;
+        border: none;
+        border-radius: 5px;
+        font-size: 16px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: all 0.3s;
+      }
+      button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .error {
+        color: #d32f2f;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h2>GitHub Random Repository Getter</h2>
+      <div class="select-container">
+        <select id="language-select">
+          <option value="none" selected hidden disabled>
+            Please select a language
+          </option>
+          <option value="html">HTML</option>
+          <option value="csharp">C#</option>
+          <option value="java">Java</option>
+          <option value="javascript">JavaScript</option>
+          <option value="python">Python</option>
+          <option value="typescript">TypeScript</option>
+          <option value="go">Go</option>
+          <option value="rust">Rust</option>
+        </select>
+      </div>
+      <div class="repo-card" id="repo-card">
+        <h4>Waiting for language pick.</h4>
+      </div>
+      <div>
+        <button id="get-repo-btn">Get Random Repo</button>
+      </div>
+    </div>
+
+    <script>
+      const languageSelect = document.getElementById("language-select");
+      const getRepoBtn = document.getElementById("get-repo-btn");
+      const repoCard = document.getElementById("repo-card");
+
+      getRepoBtn.addEventListener("click", findRepo);
+
+      async function findRepo() {
+        try {
+          const selectedLanguage = languageSelect.value;
+
+          if (selectedLanguage === "none") {
+            repoCard.innerHTML = "<h4>Please select a language first!</h4>";
+            return;
+          }
+
+          repoCard.innerHTML = "<h4>Loading...</h4>";
+          getRepoBtn.disabled = true;
+
+          const randomPage = Math.floor(Math.random() * 3) + 1;
+
+          const apiUrl = `https://api.github.com/search/repositories?q=language:${selectedLanguage}+stars:>100&sort=stars&order=desc&per_page=30&page=${randomPage}`;
+
+          const response = await fetch(apiUrl, {
+            headers: {
+              Accept: "application/vnd.github.v3+json",
+              "User-Agent": "GitHub-Random-Repo-Finder",
+            },
+          });
+
+          if (!response.ok) {
+            if (response.status === 403) {
+              const rateLimitRemaining = response.headers.get(
+                "X-RateLimit-Remaining"
+              );
+              const rateLimitReset = response.headers.get("X-RateLimit-Reset");
+
+              let errorMsg = "GitHub API rate limit exceeded. ";
+              if (rateLimitReset) {
+                const resetDate = new Date(rateLimitReset * 1000);
+                const now = new Date();
+                const minutesUntilReset = Math.ceil((resetDate - now) / 60000);
+                errorMsg += `Please try again in ${minutesUntilReset} minutes.`;
+              } else {
+                errorMsg += "Please try again later.";
+              }
+
+              throw new Error(errorMsg);
+            }
+            throw new Error(`API Error: ${response.status}`);
+          }
+
+          const data = await response.json();
+
+          if (data.items.length === 0) {
+            repoCard.innerHTML =
+              "<h4>Cannot find any repo of selected language!</h4>";
+            return;
+          }
+
+          const randomIndex = Math.floor(Math.random() * data.items.length);
+          const randomRepo = data.items[randomIndex];
+
+          displayRepoInfo(randomRepo);
+        } catch (error) {
+          console.error("Error:", error);
+          repoCard.innerHTML = `<p class="error">An error occurred: ${error.message}</p>`;
+        } finally {
+          getRepoBtn.disabled = false;
+        }
+      }
+
+      function displayRepoInfo(repo) {
+         repoCard.innerHTML = `
+          <h2><a href="${repo.html_url}" target="_blank">${repo.full_name}</a></h2>
+          <p>${repo.description || "No description available."}</p>
+          <div class="owner-info">
+            <img src="${repo.owner.avatar_url}" alt="${repo.owner.login}" width="50" style="border-radius: 50%;">
+            <strong>${repo.owner.login}</strong>
+          </div>
+          <div class="stats">
+            <p>⭐ Stars: ${repo.stargazers_count.toLocaleString()}</p>
+            <p>🍴 Forks: ${repo.forks_count.toLocaleString()}</p>
+            <p>👁️ Watchers: ${repo.watchers_count.toLocaleString()}</p>
+          </div>
+          <p style="margin-top: 15px; font-size: 14px;">
+            <strong>Language:</strong> ${repo.language || "Not specified"} | 
+            <strong>Updated:</strong> ${new Date(repo.updated_at).toLocaleDateString()}
+          </p>
+        `;
+      }
+    </script>
+  </body>
+</html>
